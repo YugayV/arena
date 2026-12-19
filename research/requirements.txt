@@ -1,0 +1,16 @@
+# Зависимости только для разбора в research/ — на площадку они не ставятся.
+# Railway поднимает сервис по корневому requirements.txt, и тащить туда
+# scikit-learn с matplotlib незачем.
+#
+#   pip install -r research/requirements.txt
+
+pandas>=2.2
+numpy>=1.26
+scikit-learn>=1.4
+matplotlib>=3.8
+scipy>=1.11
+
+# Нужны только для сборки GOLD.ipynb (research/make_notebook.py).
+nbformat>=5.10
+nbclient>=0.10
+ipykernel>=6.29
