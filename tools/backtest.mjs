@@ -131,8 +131,29 @@ function backtest(c, cfg) {
 
     /* --- 2. ждём исполнения лимитки ----------------------------------- */
     if (!open && pending) {
-      if (i > pending.signalBar && bar.l <= pending.entry && bar.h >= pending.entry) {
-        open = { ...pending, fillBar: i };
+      // Лимитка исполняется по своей цене ИЛИ ЛУЧШЕ. Прежнее условие
+      // требовало, чтобы свеча НАКРЫЛА уровень (low <= entry <= high), и
+      // пропускало сделку, если цена перепрыгнула уровень на открытии —
+      // разрыв выходного дня, выход новости. В жизни заявка там
+      // исполнилась бы сразу по открытию. Из-за этой ошибки доля
+      // исполнения вела себя не по-человечески: мелкий откат исполнялся
+      // реже глубокого.
+      const dirP = pending.side === 'buy' ? 1 : -1;
+      let fillPrice = null;
+      if (i > pending.signalBar) {
+        if (dirP > 0) {
+          if (bar.o <= pending.entry) fillPrice = bar.o;
+          else if (bar.l <= pending.entry) fillPrice = pending.entry;
+        } else {
+          if (bar.o >= pending.entry) fillPrice = bar.o;
+          else if (bar.h >= pending.entry) fillPrice = pending.entry;
+        }
+      }
+
+      if (fillPrice !== null) {
+        // риск считаем от цены, по которой вошли на самом деле
+        const risk = Math.abs(fillPrice - pending.stop);
+        open = { ...pending, entry: fillPrice, risk, fillBar: i };
         pending = null;
 
         // стоп может сработать на той же свече, где произошло исполнение
@@ -235,6 +256,20 @@ function report(title, s, extra = '') {
   console.log(`худшая серия убытков    ${s.worstStreak}`);
   console.log(`средняя длительность    ${s.avgBars.toFixed(1)} свечей`);
   console.log(`выходы                  ${JSON.stringify(s.byWhy)}`);
+
+  // Выход по времени означает, что ни стоп, ни цель не сработали: позицию
+  // просто подержали заданный срок и закрыли. Если так закрывается
+  // большинство сделок, итог создаёт длительность удержания и дрейф
+  // рынка, а не разметка и не уровни. Такой результат выглядит как
+  // работающая стратегия и ею не является, поэтому говорим прямо.
+  const timeouts = s.byWhy.timeout || 0;
+  if (s.filled && timeouts / s.filled > 0.4) {
+    console.log('');
+    console.log(`ВНИМАНИЕ: ${(100 * timeouts / s.filled).toFixed(0)} % сделок закрыты по времени,`);
+    console.log('а не стопом или целью. Значит, уровни почти ни на что не влияют:');
+    console.log('итог даёт срок удержания. Сравнивать такие настройки между собой');
+    console.log('бессмысленно — сначала добейтесь, чтобы сделки закрывались по плану.');
+  }
 }
 
 /* -------------------------------------------------------------------- main */
